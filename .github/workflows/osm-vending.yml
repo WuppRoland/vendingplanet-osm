@@ -1,0 +1,108 @@
+# Wöchentlicher Auszug der Warenautomaten in Deutschland aus OpenStreetMap
+# für den VendingPlanet Automatenfinder.
+# Entwickler: Roland-Saenger.de · Erstellt: 2026-12-10
+#
+# Ablauf: Geofabrik-Datei Deutschland laden → Prüfsumme prüfen → Automaten filtern
+#         → Importformat + manifest.json erzeugen → als Release „daten“ veröffentlichen.
+# Daten: © OpenStreetMap-Mitwirkende, Open Database License 1.0.
+
+name: OSM-Automaten Deutschland
+
+on:
+  schedule:
+    # montags 03:17 UTC (Geofabrik stellt die Tagesdateien bis zum frühen Morgen bereit)
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      ignore_drop:
+        description: "Einbruch-Schutz übergehen (nur nach Prüfung der Daten)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # Release-Dateien und data/stand.json
+  actions: write    # geplanten Ablauf aktiv halten (siehe letzter Schritt)
+
+concurrency:
+  group: osm-vending
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      GEOFABRIK_URL: https://download.geofabrik.de/europe/germany-latest.osm.pbf
+      RELEASE_TAG: daten
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: osmium installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          osmium --version | head -1
+
+      - name: Deutschland-Datei laden (Geofabrik) und Prüfsumme prüfen
+        run: |
+          # „latest“ leitet auf die datierte Datei weiter; Datei und Prüfsumme von derselben Adresse laden
+          url=$(curl -sSIL -o /dev/null -w '%{url_effective}' "$GEOFABRIK_URL")
+          echo "Datei: $url"
+          echo "SOURCE_FILE=$(basename "$url")" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 --retry-delay 30 -o germany.osm.pbf "$url"
+          curl -fsSL --retry 3 -o germany.osm.pbf.md5 "$url.md5"
+          expected=$(cut -d' ' -f1 germany.osm.pbf.md5)
+          actual=$(md5sum germany.osm.pbf | cut -d' ' -f1)
+          if [ "$expected" != "$actual" ]; then
+            echo "Prüfsumme stimmt nicht ($expected / $actual)"; exit 1
+          fi
+          ls -lh germany.osm.pbf
+
+      - name: Automaten filtern und exportieren
+        run: |
+          ts=$(osmium fileinfo -g header.option.osmosis_replication_timestamp germany.osm.pbf || true)
+          echo "OSM_TIMESTAMP=$ts" >> "$GITHUB_ENV"
+          osmium tags-filter germany.osm.pbf nwr/amenity=vending_machine --remove-tags -o vending.osm.pbf --overwrite
+          osmium export vending.osm.pbf -f geojsonseq -x print_record_separator=false \
+            --add-unique-id=type_id -a version --geometry-types=point,linestring,polygon \
+            -o vending.geojsonseq --overwrite
+          rm -f germany.osm.pbf
+
+      - name: Importformat und Kurzbeschreibung erzeugen
+        run: |
+          python3 tools/extract.py vending.geojsonseq --out dist \
+            --osm-timestamp "$OSM_TIMESTAMP" --source-file "$SOURCE_FILE"
+
+      - name: Plausibilität prüfen (Einbruch gegenüber der letzten Woche)
+        if: ${{ !inputs.ignore_drop }}
+        run: |
+          python3 tools/check_drop.py dist/manifest.json data/stand.json --max-drop 0.2
+
+      - name: Veröffentlichen (Release „daten“)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" --title "Automaten-Daten (wöchentlich)" \
+              --notes "Wöchentlicher Auszug aus OpenStreetMap. Daten © OpenStreetMap-Mitwirkende, ODbL 1.0."
+          # Erst die Datendatei, dann die Kurzbeschreibung: so verweist manifest.json nie auf eine fehlende Datei
+          gh release upload "$RELEASE_TAG" dist/vending-de.ndjson.gz --clobber
+          gh release upload "$RELEASE_TAG" dist/manifest.json --clobber
+
+      - name: Datenstand im Repository ablegen
+        run: |
+          mkdir -p data
+          cp dist/manifest.json data/stand.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/stand.json
+          git commit -m "Datenstand $(date -u +%Y-%m-%d)" || echo "keine Änderung"
+          git push
+
+      - name: Geplanten Ablauf aktiv halten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # GitHub schaltet geplante Abläufe in öffentlichen Repositories nach 60 Tagen ohne Aktivität ab.
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/osm-vending.yml/enable" || true
