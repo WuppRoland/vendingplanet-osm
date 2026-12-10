@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Künstliche Testdaten (keine echten OSM-Daten). Entwickler: Roland-Saenger.de · Erstellt: 2026-12-10 -->
+<osm version="0.6" generator="handgeschrieben">
+  <node id="1" version="3" lat="51.2562" lon="7.1508">
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="cigarettes"/><tag k="operator" v="Tobaccoland"/>
+    <tag k="payment:coins" v="yes"/><tag k="payment:notes" v="no"/><tag k="payment:girocard" v="yes"/>
+    <tag k="check_date" v="2025-06-01"/><tag k="addr:street" v="Hofaue"/><tag k="addr:housenumber" v="54"/><tag k="addr:postcode" v="42103"/>
+  </node>
+  <node id="2" version="1" lat="51.2600" lon="7.1700">
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="drinks;sweets"/><tag k="indoor" v="yes"/><tag k="opening_hours" v="24/7"/>
+  </node>
+  <node id="3" version="2" lat="51.2700" lon="7.1800">
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="parking_tickets"/>
+  </node>
+  <node id="4" version="1" lat="51.2800" lon="7.1900">
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="milk"/><tag k="access" v="private"/>
+  </node>
+  <node id="5" version="1" lat="51.2900" lon="7.2000">
+    <tag k="amenity" v="vending_machine"/>
+  </node>
+  <node id="6" version="1" lat="51.3000" lon="7.2100">
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="eggs"/><tag k="name" v="Eierautomat Hof Müller &amp; Söhne"/><tag k="description" v="Freitext wird nicht übernommen"/>
+  </node>
+  <node id="7" version="1" lat="51.3100" lon="7.2200"><tag k="shop" v="bakery"/></node>
+  <node id="10" version="1" lat="51.2000" lon="7.1000"/>
+  <node id="11" version="1" lat="51.2000" lon="7.1002"/>
+  <node id="12" version="1" lat="51.2002" lon="7.1002"/>
+  <node id="13" version="1" lat="51.2002" lon="7.1000"/>
+  <way id="100" version="4">
+    <nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="10"/>
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="food"/><tag k="brand" v="Regiomat"/>
+  </way>
+  <node id="20" version="1" lat="51.1000" lon="7.0000"/>
+  <node id="21" version="1" lat="51.1002" lon="7.0004"/>
+  <way id="101" version="1">
+    <nd ref="20"/><nd ref="21"/>
+    <tag k="amenity" v="vending_machine"/><tag k="vending" v="bicycle_tube"/>
+  </way>
+  <node id="30" version="1" lat="91.0" lon="7.0"><tag k="amenity" v="vending_machine"/><tag k="vending" v="sweets"/></node>
+  <node id="31" version="1" lat="51.4" lon="7.3"><tag k="amenity" v="vending_machine"/><tag k="vending" v="e-cigarettes"/><tag k="payment:contactless" v="yes"/><tag k="wheelchair" v="limited"/></node>
+</osm>
