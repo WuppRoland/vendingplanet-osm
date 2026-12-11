@@ -2,9 +2,10 @@
 # für den VendingPlanet Automatenfinder.
 # Entwickler: Roland-Saenger.de · Erstellt: 2026-12-10
 # Geändert: 2026-12-10 (Ersatzquelle Overpass-API, Wiederholversuche, actions/checkout@v5)
+# Geändert: 2026-12-11 (Spiegelserver GWDG als erste Quelle, Fehlerausgabe Overpass)
 #
-# Ablauf: Geofabrik-Datei Deutschland laden → Prüfsumme prüfen → Automaten filtern
-#         (ist Geofabrik nicht erreichbar: Automaten über die Overpass-API abfragen)
+# Ablauf: Deutschland-Datei (GWDG-Spiegel/Geofabrik) laden → Prüfsumme prüfen → Automaten filtern
+#         (sind beide nicht erreichbar: Automaten über die Overpass-API abfragen)
 #         → Importformat + manifest.json erzeugen → als Release „daten“ veröffentlichen.
 # Daten: © OpenStreetMap-Mitwirkende, Open Database License 1.0.
 
@@ -34,6 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
+      GWDG_URL: https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/germany-latest.osm.pbf
       GEOFABRIK_URL: https://download.geofabrik.de/europe/germany-latest.osm.pbf
       RELEASE_TAG: daten
       USER_AGENT: vendingplanet-osm/1.1 (+https://github.com/${{ github.repository }})
@@ -41,25 +43,35 @@ jobs:
       - name: Repository auschecken
         uses: actions/checkout@v5
 
-      # Quelle 1: Geofabrik. Lehnt der Server die GitHub-Rechner ab (beobachtet am 10.12.2026:
-      # „Couldn't connect to server“), übernimmt die Ersatzquelle Overpass-API.
-      - name: Deutschland-Datei laden (Geofabrik) und Prüfsumme prüfen
+      # Quelle 1: Spiegelserver der GWDG (Göttingen), täglicher Abgleich mit Geofabrik.
+      # Quelle 2: Geofabrik selbst – lehnt die GitHub-Rechner derzeit ab (10.12.2026:
+      # „Couldn't connect to server“). Sind beide nicht erreichbar, folgt die Overpass-API.
+      - name: Deutschland-Datei laden (GWDG-Spiegel bzw. Geofabrik) und Prüfsumme prüfen
         id: geofabrik
         continue-on-error: true
         run: |
-          # „latest“ leitet auf die datierte Datei weiter; Datei und Prüfsumme von derselben Adresse laden
-          url=$(curl -fsSIL --connect-timeout 30 --retry 2 --retry-delay 60 --retry-connrefused \
-                -A "$USER_AGENT" -o /dev/null -w '%{url_effective}' "$GEOFABRIK_URL")
-          echo "Datei: $url"
-          curl -fsSL --connect-timeout 30 --retry 3 --retry-delay 30 -A "$USER_AGENT" -o germany.osm.pbf "$url"
-          curl -fsSL --connect-timeout 30 --retry 3 -A "$USER_AGENT" -o germany.osm.pbf.md5 "$url.md5"
-          expected=$(cut -d' ' -f1 germany.osm.pbf.md5)
-          actual=$(md5sum germany.osm.pbf | cut -d' ' -f1)
-          if [ "$expected" != "$actual" ]; then
-            echo "Prüfsumme stimmt nicht ($expected / $actual)"; exit 1
-          fi
-          echo "SOURCE_FILE=$(basename "$url")" >> "$GITHUB_ENV"
-          ls -lh germany.osm.pbf
+          for url in "$GWDG_URL" "$GEOFABRIK_URL"; do
+            echo "Quelle: $url"
+            # „latest“ leitet ggf. auf die datierte Datei weiter; Datei und Prüfsumme von derselben Adresse laden
+            if ! final=$(curl -fsSIL --connect-timeout 30 --retry 2 --retry-delay 30 --retry-connrefused \
+                   -A "$USER_AGENT" -o /dev/null -w '%{url_effective}' "$url"); then
+              echo "nicht erreichbar"; continue
+            fi
+            echo "Datei: $final"
+            if curl -fsSL --connect-timeout 30 --retry 3 --retry-delay 30 -A "$USER_AGENT" -o germany.osm.pbf "$final" \
+               && curl -fsSL --connect-timeout 30 --retry 3 -A "$USER_AGENT" -o germany.osm.pbf.md5 "$final.md5"; then
+              expected=$(cut -d' ' -f1 germany.osm.pbf.md5)
+              actual=$(md5sum germany.osm.pbf | cut -d' ' -f1)
+              if [ "$expected" = "$actual" ]; then
+                echo "SOURCE_FILE=$(basename "$final")" >> "$GITHUB_ENV"
+                ls -lh germany.osm.pbf
+                exit 0
+              fi
+              echo "Prüfsumme stimmt nicht ($expected / $actual)"
+            fi
+            rm -f germany.osm.pbf germany.osm.pbf.md5
+          done
+          exit 1
 
       - name: osmium installieren
         if: steps.geofabrik.outcome == 'success'
@@ -93,11 +105,12 @@ jobs:
           for server in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter; do
             for attempt in 1 2 3; do
               echo "Abfrage $server (Versuch $attempt)"
-              if curl -fsS --connect-timeout 30 --max-time 900 -A "$USER_AGENT" \
-                   --data-urlencode data@query.overpassql -o overpass.json "$server" \
-                 && ts=$(python3 tools/overpass_convert.py overpass.json vending.geojsonseq); then
+              code=$(curl -sS --connect-timeout 30 --max-time 900 -A "$USER_AGENT" -w '%{http_code}' \
+                     --data-urlencode data@query.overpassql -o overpass.json "$server" || true)
+              if [ "$code" = "200" ] && ts=$(python3 tools/overpass_convert.py overpass.json vending.geojsonseq); then
                 ok=1; break 2
               fi
+              echo "HTTP $code – Anfang der Antwort:"; head -c 300 overpass.json 2>/dev/null; echo
               sleep 120
             done
           done
