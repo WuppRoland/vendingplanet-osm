@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "generator": "vendingplanet-osm-automaten",
+  "created": "2026-12-11T10:09:11Z",
+  "osmTimestamp": "2026-12-10T21:21:06Z",
+  "sourceFile": "germany-latest.osm.pbf",
+  "records": 117449,
+  "file": "vending-de.ndjson.gz",
+  "size": 2870168,
+  "sha256": "36c98d34472dc8520171013f948eb669fe150042261b182fbe772529b44cf334",
+  "license": "ODbL-1.0",
+  "attribution": "© OpenStreetMap-Mitwirkende",
+  "stats": {
+    "read": 117589,
+    "written": 117449,
+    "skippedNoTag": 0,
+    "skippedPrivate": 78,
+    "skippedGeometry": 62,
+    "skippedOutside": 0
+  }
+}
